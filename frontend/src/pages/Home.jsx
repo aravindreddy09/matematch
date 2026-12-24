@@ -1,0 +1,211 @@
+import { useState } from "react";
+import { Search, SlidersHorizontal, ArrowDownUp, Plus, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useApp, types, shared } from "../api";
+import AdCard from "../components/AdCard";
+import { Modal, Input } from "../components/UI";
+const empty = { kind: "", room: "", min: "", max: "", match: false };
+export default function Home({ saved = false }) {
+  const { user, members, city, setCity, listings } = useApp();
+  const [search, setSearch] = useState(""),
+    [filters, apply] = useState(empty),
+    [open, set] = useState(false),
+    [sort, order] = useState("Newest");
+  const count = Object.values(filters).filter(Boolean).length;
+  const match = (a) =>
+    a.owner === user._id ? 0 : shared(user, members[a.owner]).length;
+  const results = listings.filter(
+    (a) =>
+      a.active &&
+      members[a.owner] &&
+      (!saved || user.saved.includes(a._id)) &&
+      (!city || city === a.city) &&
+      (!filters.kind || a.type === filters.kind) &&
+      (!filters.room || a.room === filters.room || a.room === "Either") &&
+      a.rent >= Number(filters.min) &&
+      (!filters.max || a.rent <= Number(filters.max)) &&
+      (!filters.match || match(a)) &&
+      [a.title, a.type, a.city, a.area, a.details, members[a.owner].name]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  );
+  if (sort === "Best match") results.sort((a, b) => match(b) - match(a));
+  if (sort === "Lowest rent") results.sort((a, b) => a.rent - b.rent);
+  if (sort === "Highest rent") results.sort((a, b) => b.rent - a.rent);
+  function submit(e) {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    if (values.max && Number(values.min) > Number(values.max)) {
+      e.currentTarget.elements.max.setCustomValidity(
+        "Increase the maximum rent.",
+      );
+      e.currentTarget.reportValidity();
+      return;
+    }
+    apply(values);
+    set(false);
+  }
+  function reset() {
+    apply(empty);
+    setCity("");
+    setSearch("");
+  }
+  return (
+    <>
+      <div className="row between hero">
+        <div>
+          <h1>
+            {saved ? (
+              "Saved listings"
+            ) : (
+              <>
+                Find your <em>next home.</em>
+              </>
+            )}
+          </h1>
+          <p>
+            {saved
+              ? "Rooms and people you’ve bookmarked."
+              : "Explore rooms and roommates" +
+                (city ? " in " + city : " across cities") +
+                "."}
+          </p>
+        </div>
+        <Link className="primary" to="/connect">
+          <Plus />
+          Post ad
+        </Link>
+      </div>
+      <div className="toolbar">
+        <span className="input">
+          <Search />
+          <input
+            aria-label="Search listings"
+            type="search"
+            placeholder="Search by area, city or name"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </span>
+        <button
+          className={"outline " + (count ? "selected" : "")}
+          onClick={() => set(true)}
+        >
+          <SlidersHorizontal />
+          Filters {count || ""}
+        </button>
+        <label className="sort">
+          <ArrowDownUp />
+          <select
+            aria-label="Sort"
+            value={sort}
+            onChange={(e) => order(e.target.value)}
+          >
+            {["Newest", "Best match", "Lowest rent", "Highest rent"].map(
+              (x) => (
+                <option key={x}>{x}</option>
+              ),
+            )}
+          </select>
+        </label>
+      </div>
+      <div className="row between results">
+        <b>
+          {results.length} {results.length === 1 ? "listing" : "listings"}
+        </b>
+        {count || city || search ? (
+          <button className="text" onClick={reset}>
+            <X />
+            Clear all
+          </button>
+        ) : user.demo ? (
+          <small>Demo account</small>
+        ) : null}
+      </div>
+      <div className="stack">
+        {results.map((a) => (
+          <AdCard ad={a} key={a._id} />
+        ))}
+      </div>
+      {!results.length && (
+        <div className="panel center">
+          <h2>{saved ? "No saved listings here" : "No listings found"}</h2>
+          <p>
+            {count || city || search
+              ? "Try another city or clear your filters."
+              : saved
+                ? "Tap the bookmark on a listing to save it."
+                : "Post the first ad in your area."}
+          </p>
+          <Link className="text" to={saved ? "/" : "/connect"}>
+            {saved ? "Browse listings" : "Post ad"}
+          </Link>
+        </div>
+      )}
+      {open && (
+        <Modal title="Filter listings" close={() => set(false)}>
+          <form
+            className="stack"
+            onInput={(e) => e.currentTarget.elements.max.setCustomValidity("")}
+            onSubmit={submit}
+          >
+            <label>
+              Listing type
+              <select name="kind" defaultValue={filters.kind}>
+                <option value="">All listings</option>
+                {types.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Room type
+              <select name="room" defaultValue={filters.room}>
+                <option value="">Any room</option>
+                <option>Private</option>
+                <option>Shared</option>
+              </select>
+            </label>
+            <div className="split">
+              <Input
+                label="Minimum ₹"
+                type="number"
+                min="0"
+                name="min"
+                defaultValue={filters.min}
+              />
+              <Input
+                label="Maximum ₹"
+                name="max"
+                type="number"
+                min="0"
+                defaultValue={filters.max}
+                onChange={(e) => e.target.setCustomValidity("")}
+              />
+            </div>
+            <label className="row">
+              <input
+                type="checkbox"
+                name="match"
+                defaultChecked={!!filters.match}
+              />
+              Shared interests only
+            </label>
+            <button className="primary">Apply filters</button>
+            <button
+              type="button"
+              className="text"
+              onClick={() => {
+                apply(empty);
+                set(false);
+              }}
+            >
+              Reset filters
+            </button>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
