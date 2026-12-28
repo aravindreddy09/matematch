@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  ChevronLeft, ChevronRight,
   Mail,
   LockKeyhole,
   ArrowRight,
@@ -10,6 +11,31 @@ import {
 } from "lucide-react";
 import { Input, Logo } from "../components/UI";
 import { api } from "../api";
+const rooms = [
+  "1522708323590-d24dbb6b0267",
+  "1600210492486-724fe5c67fb0",
+  "1493809842364-78817add7ffb",
+  "1505693416388-ac5ce068fe85",
+];
+
+function RoomGallery() {
+  const [slide, show] = useState(0);
+  return (
+    <aside aria-label="Room inspiration">
+      <img key={slide} src={`/${rooms[slide]}.jpg`} alt="" />
+      <div className="gallery-copy">
+        <h1>Find your space.<br /><em>Meet your people.</em></h1>
+        <div className="gallery-controls row">
+          <span aria-live="polite">0{slide + 1} / 0{rooms.length}</span>
+          <span className="track"><i style={{left: slide * 25 + "%"}} /></span>
+          <button aria-label="Previous room" onClick={() => show((slide + rooms.length - 1) % rooms.length)}><ChevronLeft /></button>
+          <button aria-label="Next room" onClick={() => show((slide + 1) % rooms.length)}><ChevronRight /></button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
 export default function Login({ mode, demo, enter }) {
   const login = mode === "login",
     register = mode === "register";
@@ -40,16 +66,7 @@ export default function Login({ mode, demo, enter }) {
   }
   return (
     <main className="auth">
-      <aside>
-        <div>
-          <h1>
-            Find your space.
-            <br />
-            <em>Meet your people.</em>
-          </h1>
-        </div>
-        <img src="/roommates.png" alt="Two flatmates relaxing at home" />
-      </aside>
+      <RoomGallery />
       <section>
         <div className="authform">
           <Logo />

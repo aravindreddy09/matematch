@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, SlidersHorizontal, ArrowDownUp, Plus, X } from "lucide-react";
+import { LayoutGrid, Rows2, Search, SlidersHorizontal, ArrowDownUp, Plus, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useApp, types, shared } from "../api";
 import AdCard from "../components/AdCard";
@@ -11,6 +11,7 @@ export default function Home({ saved = false }) {
     [filters, apply] = useState(empty),
     [open, set] = useState(false),
     [sort, order] = useState("Newest");
+  const [grid, setGrid] = useState(true);
   const count = Object.values(filters).filter(Boolean).length;
   const match = (a) =>
     a.owner === user._id ? 0 : shared(user, members[a.owner]).length;
@@ -54,6 +55,9 @@ export default function Home({ saved = false }) {
   return (
     <>
       <div className="row between hero">
+        <div className="skyline" aria-hidden="true">
+          <i /><i /><i /><i /><i />
+        </div>
         <div>
           <h1>
             {saved ? (
@@ -110,6 +114,20 @@ export default function Home({ saved = false }) {
           </select>
         </label>
       </div>
+      <div className="listing-tools row between">
+        <div className="row" role="group" aria-label="Listing type">
+          {["", ...types].map((kind, i) => (
+            <button key={kind} aria-pressed={filters.kind === kind}
+              onClick={() => apply({ ...filters, kind })}>
+              {["All", "Rooms", "Roommates"][i]}
+            </button>
+          ))}
+        </div>
+        <div className="views row" role="group" aria-label="Layout">
+          <button aria-label="Grid view" aria-pressed={grid} onClick={() => setGrid(true)}><LayoutGrid /></button>
+          <button aria-label="List view" aria-pressed={!grid} onClick={() => setGrid(false)}><Rows2 /></button>
+        </div>
+      </div>
       <div className="row between results">
         <b>
           {results.length} {results.length === 1 ? "listing" : "listings"}
@@ -123,7 +141,7 @@ export default function Home({ saved = false }) {
           <small>Demo account</small>
         ) : null}
       </div>
-      <div className="stack">
+      <div className={grid ? "stack listings" : "stack"}>
         {results.map((a) => (
           <AdCard ad={a} key={a._id} />
         ))}
