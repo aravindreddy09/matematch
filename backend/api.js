@@ -49,6 +49,7 @@ async function passwordData(password) {
     version: randomUUID(),
   };
 }
+const personalKeys = ["alcohol", "smoking", "healthIssues"];
 function member({
   _id,
   name,
@@ -59,9 +60,21 @@ function member({
   schedule,
   demo,
   nativePlace,
+  languages,
+  food,
+  cleanliness,
+  guests,
+  noise,
+  instagram,
   gender,
   habits,
   avatar,
+  age,
+  profilePhotos,
+  sharePersonal = [],
+  alcohol,
+  smoking,
+  healthIssues,
 }) {
   return {
     _id,
@@ -73,13 +86,28 @@ function member({
     schedule,
     demo,
     nativePlace,
+    languages,
+    food,
+    cleanliness,
+    guests,
+    noise,
+    instagram,
     gender,
     habits,
     avatar,
+    age,
+    profilePhotos,
+    sharePersonal,
+    alcohol: sharePersonal.includes("alcohol") ? alcohol : undefined,
+    smoking: sharePersonal.includes("smoking") ? smoking : undefined,
+    healthIssues: sharePersonal.includes("healthIssues") ? healthIssues : undefined,
   };
 }
 const self = (u) => ({
   ...member(u),
+  alcohol: u.alcohol,
+  smoking: u.smoking,
+  healthIssues: u.healthIssues,
   phone: u.phone,
   email: u.email,
   saved: u.saved,
@@ -96,6 +124,12 @@ export async function createApi(db, demo = false) {
   ].map((n) => db.collection(n));
   await users.createIndex({ email: 1 }, { unique: true });
   await sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 });
+  await sessions.createIndex({ user: 1 });
+  await messages.createIndex({ from: 1, created: 1 });
+  await messages.createIndex({ to: 1, created: 1 });
+  await users.createIndex({ profilePhotos: 1 }, { sparse: true });
+  await users.createIndex({ avatar: 1 }, { sparse: true });
+  await ads.createIndex({ photos: 1, active: 1 });
   await messages.createIndex({ to: 1, from: 1, created: -1 });
   await ads.createIndex({ owner: 1, created: -1 });
   if (demo) await seed(db);
@@ -152,17 +186,18 @@ export async function createApi(db, demo = false) {
   api.post("/register", async (req, res) => {
     const b = req.body,
       code = recovery();
+    const phone = str(b.phone, 10);
+    check(/^\d{10}$/.test(phone), "Enter a 10-digit number.");
     const user = {
       _id: randomUUID(),
       name: str(b.name, 60),
       email: emailOf(b),
-      phone: str(b.phone, 10),
+      phone,
       interests: [],
       saved: [],
       recovery: digest(code),
       ...(await passwordData(b.password)),
     };
-    check(/^\d{10}$/.test(user.phone), "Enter a 10-digit number.");
     await users.insertOne(user);
     res.status(201).json({ code });
   });
@@ -222,9 +257,10 @@ export async function createApi(db, demo = false) {
     if (req.path === "/session" && req.method === "GET")
       return res.json({ user: req.user && self(req.user), demo });
     check(req.user, "Sign in to continue.", 401);
+    // Scope every member lookup to the current account, even when demo login is enabled.
+    req.scope = req.user.demo ? { demo: true } : { demo: { $ne: true } };
     next();
   });
-  const live = demo ? {} : { demo: { $ne: true } };
   async function ownedImage(url, user) {
     check(
       typeof url === "string" &&
@@ -276,8 +312,8 @@ export async function createApi(db, demo = false) {
     const url = "/api/photos/" + photo._id;
     check(
       req.user._id === photo.user ||
-        (await users.findOne({ avatar: url, ...live })) ||
-        (await ads.findOne({ active: true, photos: url, ...live })),
+        (await users.findOne({ ...req.scope, $or: [{ avatar: url }, { profilePhotos: url }] })) ||
+        (await ads.findOne({ active: true, photos: url, ...req.scope })),
       "Image unavailable.",
       404,
     );
@@ -292,6 +328,11 @@ export async function createApi(db, demo = false) {
       "city",
       "work",
       "nativePlace",
+      "languages",
+      "food",
+      "cleanliness",
+      "guests",
+      "noise",
       "gender",
       "habits",
       "schedule",
@@ -302,6 +343,44 @@ export async function createApi(db, demo = false) {
           k === "bio" ? 500 : k === "name" ? 60 : 80,
           k === "name",
         );
+    }
+    if ("age" in b) {
+      check(b.age === "" || (Number.isInteger(b.age) && b.age > 0 && b.age <= 120),
+        "Enter an age from 1 to 120.");
+      changes.age = b.age;
+    }
+    if ("profilePhotos" in b) {
+      check(Array.isArray(b.profilePhotos) && b.profilePhotos.length <= 4,
+        "Choose up to four profile photos.");
+      for (const url of b.profilePhotos) await ownedImage(url, req.user._id);
+      changes.profilePhotos = [...new Set(b.profilePhotos)];
+    }
+    if ("sharePersonal" in b) {
+      check(!req.user.demo && Array.isArray(b.sharePersonal) &&
+        b.sharePersonal.every(key => personalKeys.includes(key)),
+        "Invalid personal sharing settings.");
+      changes.sharePersonal = [...new Set(b.sharePersonal)];
+    }
+    for (const key of personalKeys) {
+      if (!(key in b)) continue;
+      check(!req.user.demo, "Personal details are disabled for demo accounts.", 403);
+      if (key === "healthIssues") {
+        changes[key] = str(b[key], 500, false);
+      } else {
+        check(
+          ["", "Never", "Occasionally", "Regularly", "Formerly"].includes(b[key]),
+          "Choose a valid personal preference.",
+        );
+        changes[key] = b[key];
+      }
+    }
+    if ("instagram" in b) {
+      const handle = str(b.instagram, 31, false).replace(/^@/, "");
+      check(
+        !b.instagram.trim() || /^[a-zA-Z0-9._]{1,30}$/.test(handle),
+        "Enter an Instagram username without the URL.",
+      );
+      changes.instagram = handle;
     }
     if ("interests" in b) {
       check(
@@ -327,11 +406,11 @@ export async function createApi(db, demo = false) {
   });
   api.get("/feed", async (req, res) => {
     const listings = await ads
-      .find({ ...live, $or: [{ owner: req.user._id }, { active: true }] })
+      .find({ ...req.scope, $or: [{ owner: req.user._id }, { active: true }] })
       .sort({ created: -1 })
       .toArray();
     const members = await users
-      .find(live, {
+      .find(req.scope, {
         projection: { hash: 0, salt: 0, phone: 0, email: 0, recovery: 0 },
       })
       .toArray();
@@ -342,7 +421,7 @@ export async function createApi(db, demo = false) {
     const op = req.body.saved ? "$addToSet" : "$pull";
     if (req.body.saved)
       check(
-        await ads.findOne({ _id: req.params.id, active: true, ...live }),
+        await ads.findOne({ _id: req.params.id, active: true, ...req.scope }),
         "Ad unavailable.",
         404,
       );
@@ -357,7 +436,21 @@ export async function createApi(db, demo = false) {
     );
   });
   async function adFields(b, user, old) {
+    const residents = b.type === "Room available"
+      ? ("residents" in b ? b.residents : old?.residents ?? null)
+      : null;
+    check(residents === null || (Array.isArray(residents) && residents.length <= 30),
+      "Enter up to 30 current residents.");
     const fields = {
+      residents: residents?.map(person => {
+        check(person && typeof person === "object" && !Array.isArray(person),
+          "Check resident details.");
+        return {
+          nickname: str(person.nickname ?? "", 30, false),
+          work: str(person.work ?? "", 60, false),
+          routine: str(person.routine ?? "", 160, false),
+        };
+      }) ?? null,
       type: str(b.type, 32),
       title: str(b.title, 100),
       city: str(b.city),
@@ -368,7 +461,12 @@ export async function createApi(db, demo = false) {
       photos: b.photos,
       available: str(b.available || "", 16, false),
       preference: str(b.preference || "", 80, false),
+      genderPreference: b.genderPreference ?? old?.genderPreference ?? "No preference",
     };
+    check(
+      ["No preference", "Male", "Female", "Non-binary"].includes(fields.genderPreference),
+      "Choose a valid roommate gender preference.",
+    );
     check(
       ["Room available", "Roommate wanted"].includes(b.type) &&
         ["Private", "Shared", "Either"].includes(b.room),
@@ -424,7 +522,7 @@ export async function createApi(db, demo = false) {
   api.get("/messages", async (req, res) => {
     const id = req.user._id;
     const list = await messages
-      .find({ $or: [{ to: id }, { from: id }] })
+      .find({ ...req.scope, $or: [{ to: id }, { from: id }] })
       .sort({ created: 1 })
       .toArray();
     res.json(list);
@@ -435,7 +533,7 @@ export async function createApi(db, demo = false) {
     async (req, res) => {
       const to = req.params.id;
       check(
-        to !== req.user._id && (await users.findOne({ _id: to, ...live })),
+        to !== req.user._id && (await users.findOne({ _id: to, ...req.scope })),
         "Select another member.",
         404,
       );
@@ -445,16 +543,24 @@ export async function createApi(db, demo = false) {
         from: req.user._id,
         text: str(req.body.text, 1200),
         created: Date.now(),
+        demo: !!req.user.demo,
+        delivered: false,
         read: false,
       };
       await messages.insertOne(message);
       res.status(201).json(message);
     },
   );
-  api.put("/read/:id", async (req, res) => {
+  api.put("/receipts", async (req, res) => {
+    const { ids, status } = req.body || {};
+    check(
+      ["delivered", "read"].includes(status) && Array.isArray(ids) &&
+      ids.length > 0 && ids.length <= 500 && ids.every(id => typeof id === "string"),
+      "Invalid message receipt.",
+    );
     await messages.updateMany(
-      { from: req.params.id, to: req.user._id, read: false },
-      { $set: { read: true } },
+      { _id: { $in: ids }, to: req.user._id, ...req.scope },
+      { $set: status === "read" ? { delivered: true, read: true } : { delivered: true } },
     );
     res.json({});
   });
@@ -465,13 +571,14 @@ export async function createApi(db, demo = false) {
         .status(409)
         .json({ error: "This email is already registered." });
     const status = err.status || 500;
+    if (status >= 500) console.error("API error", req.method, err.name, err.code || "");
     res
       .status(status)
       .json({
         error: err.public
           ? err.message
           : status === 413
-            ? "File too large. Maximum 5 MB."
+            ? req.path === "/photos" ? "File too large. Maximum 5 MB." : "Request too large."
             : status === 400
               ? "Invalid request."
               : "Unable to complete this action.",

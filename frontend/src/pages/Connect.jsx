@@ -2,7 +2,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { Pencil, Trash2, Plus } from "lucide-react";
 import { Input, Photos } from "../components/UI";
-import { api, useApp, types, money } from "../api";
+import { api, useApp, types, money, residentCount } from "../api";
 export default function Connect() {
   const { listings, user, refresh, notify, feedReady, feedError } = useApp();
   const [params, setParams] = useSearchParams();
@@ -60,6 +60,7 @@ export default function Connect() {
               <h2>{a.title}</h2>
               <p>
                 {a.type} · {a.city} · {money(a.rent)}
+                {a.type === types[0] && " · " + residentCount(a)}
               </p>
               <div className="row wrap">
                 <button
@@ -108,6 +109,15 @@ function AdForm({ ad = {}, done }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const room = type === types[0];
+  const [count, setCount] = useState(ad.residents?.length ?? "");
+  const [residents, setResidents] = useState(ad.residents || []);
+  function updateResident(index, key, value) {
+    setResidents(previous => {
+      const next = [...previous];
+      next[index] = { ...next[index], [key]: value };
+      return next;
+    });
+  }
   async function save(e) {
     e.preventDefault();
     if (e.currentTarget.querySelector("input[type=file]:disabled"))
@@ -118,6 +128,9 @@ function AdForm({ ad = {}, done }) {
       await api(ad._id ? "/ads/" + ad._id : "/ads", ad._id ? "PUT" : "POST", {
         ...data,
         rent: Number(data.rent),
+        residents: room && count !== ""
+          ? Array.from({ length: Number(count) }, (_, i) => residents[i] || {})
+          : null,
         photos,
         type,
       });
@@ -191,6 +204,48 @@ function AdForm({ ad = {}, done }) {
         name="available"
         defaultValue={ad.available}
       />
+      <label>
+        Roommate gender preference
+        <select name="genderPreference" defaultValue={ad.genderPreference || "No preference"}>
+          <option>No preference</option>
+          <option>Male</option>
+          <option>Female</option>
+          <option>Non-binary</option>
+        </select>
+      </label>
+      {room && (
+        <div className="household stack">
+          <label>
+            How many people already live in the flat?
+            <input type="number" min="0" max="30" value={count}
+              placeholder="Not specified" onChange={e => setCount(e.target.value)} />
+            <small>Include yourself if you live here. Enter 0 for an empty flat.</small>
+          </label>
+          {count > 0 && count <= 30 && (
+            <>
+              <small>Details are optional and visible to members. Ask each person first and leave out contact details.</small>
+              {Array.from({ length: Number(count) }, (_, i) => (
+                <details key={i}>
+                  <summary>Resident {i + 1} {residents[i]?.nickname}</summary>
+                  <div className="stack">
+                    {[
+                      ["nickname", "Nickname", "e.g. Sam", 30],
+                      ["work", "Work or studies", "e.g. Graduate student", 60],
+                      ["routine", "Routine and living habits", "e.g. Works nights, enjoys cooking", 160],
+                    ].map(([key, label, placeholder, limit]) => (
+                      <label key={key}>{label}
+                        <input placeholder={placeholder} maxLength={limit}
+                          value={residents[i]?.[key] || ""}
+                          onChange={e => updateResident(i, key, e.target.value)} />
+                      </label>
+                    ))}
+                  </div>
+                </details>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       <Input
         label="Roommate preferences"
         name="preference"

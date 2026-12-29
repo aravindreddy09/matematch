@@ -30,3 +30,8 @@ export const time = (ts) =>
     minute: "2-digit",
   });
 export const types = ["Room available", "Roommate wanted"];
+export function residentCount(ad) {
+  const count = ad.residents?.length;
+  if (count == null) return "Resident count not specified";
+  return count === 1 ? "1 current resident" : count + " current residents";
+}

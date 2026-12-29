@@ -3,3 +3,9 @@ dist/
 .env
 *.log
 coverage/
+
+.env.*
+!.env.example
+*.pem
+*.key
+*.zip

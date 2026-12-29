@@ -124,6 +124,12 @@ export async function seed(db) {
             work,
             city,
             interests,
+            age: [22, 25, 24, 21, 26, 23][i],
+            languages: i === 3 || i === 5 ? "Kannada, English" : "Telugu, English",
+            food: i % 2 ? "Vegetarian" : "Non-vegetarian",
+            cleanliness: i < 2 ? "Daily tidy-up" : "Clean after every use",
+            noise: i === 4 ? "Comfortable with music" : "Quiet at night",
+            guests: i % 2 ? "Weekends only" : "Ask first",
             schedule,
             bio,
             demo: true,
@@ -152,6 +158,9 @@ export async function seed(db) {
             room,
             rent,
             details,
+            residents: type === "Room available"
+              ? [{ nickname: people[person][0].split(" ")[0], work: people[person][1], routine: people[person][4] }]
+              : null,
             photos: pic ? ["/" + pic + ".jpg"] : [],
             active: true,
             demo: true,

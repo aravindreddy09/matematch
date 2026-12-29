@@ -4,8 +4,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   root: "frontend",
   plugins: [react()],
-    server: {
-    allowedHosts: ["trycloudflare.com"],
+  server: {
     fs: {
       deny: [
         ".env",

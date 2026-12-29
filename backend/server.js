@@ -1,4 +1,5 @@
 import express from "express";
+import helmet from "helmet";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { MongoClient } from "mongodb";
@@ -19,6 +20,19 @@ try {
 const app = express();
 const server = createServer(app);
 app.disable("x-powered-by");
+if (!dev) {
+  app.use(helmet({
+    strictTransportSecurity: false,
+    contentSecurityPolicy: {
+      directives: {
+        "upgrade-insecure-requests": null,
+        "frame-ancestors": ["'none'"],
+        "object-src": ["'none'"],
+        "form-action": ["'self'"],
+      },
+    },
+  }));
+}
 app.use(
   "/api",
   await createApi(
@@ -40,6 +54,13 @@ if (dev) {
   );
 }
 const port = Number(process.env.PORT || 5174);
+server.on("error", async error => {
+  console.error(error.code === "EADDRINUSE"
+    ? "Port " + port + " is busy. Stop the existing server or set a different PORT."
+    : "Unable to start server: " + error.code);
+  await client.close();
+  process.exit(1);
+});
 server.listen(port, "127.0.0.1", () =>
   console.log("MateMatch is running at http://127.0.0.1:" + port),
 );

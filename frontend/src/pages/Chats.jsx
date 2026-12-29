@@ -1,8 +1,18 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useParams, useLocation } from "react-router-dom";
-import { ArrowLeft, Send } from "lucide-react";
+import { ArrowLeft, Send, Check, CheckCheck } from "lucide-react";
 import { useApp, time, api } from "../api";
 import { Avatar } from "../components/UI";
+function Receipt({ message }) {
+  const status = message.read ? "Read" : message.delivered ? "Delivered" : "Sent";
+  const Icon = status === "Sent" ? Check : CheckCheck;
+  return (
+    <span className={"receipt " + status.toLowerCase()} role="img" aria-label={status} title={status}>
+      <Icon aria-hidden="true" />
+    </span>
+  );
+}
+
 export default function Chats() {
   const { user, members, messages } = useApp(),
     { id } = useParams();
@@ -26,7 +36,7 @@ export default function Chats() {
               <Avatar person={members[key]} />
               <div>
                 <b>{members[key].name}</b>
-                <small>{m.text}</small>
+                <small>{m.from === user._id && <Receipt message={m} />}{m.text}</small>
               </div>
               {m.to === user._id && !m.read && <i />}
             </Link>
@@ -63,17 +73,25 @@ function Thread({ person }) {
   const list = messages.filter(
     (m) => m.to === person._id || m.from === person._id,
   );
-  const unread = list.some((m) => !m.read && m.to === user._id);
+
   const scroll = useRef(null);
   useEffect(() => {
     scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [list.length]);
   useEffect(() => {
-    if (unread)
-      api("/read/" + person._id, "PUT")
+    const ids = messages.filter(m => m.from === person._id && m.to === user._id && !m.read)
+      .slice(0, 500).map(m => m._id);
+    if (!ids.length) return;
+    function markRead() {
+      if (document.visibilityState !== "visible" || !scroll.current?.getClientRects().length) return;
+      api("/receipts", "PUT", { ids, status: "read" })
         .then(read)
-        .catch((e) => notify(e.message));
-  }, [person._id, unread, read, notify]);
+        .catch(e => notify(e.message));
+    }
+    markRead();
+    document.addEventListener("visibilitychange", markRead);
+    return () => document.removeEventListener("visibilitychange", markRead);
+  }, [messages, person._id, user._id, read, notify]);
   async function send(e) {
     e.preventDefault();
     if (!draft.trim() || busy) return;
@@ -110,7 +128,7 @@ function Thread({ person }) {
             key={m._id}
           >
             {m.text}
-            <small>{time(m.created)}</small>
+            <small>{time(m.created)} {m.from === user._id && <Receipt message={m} />}</small>
           </div>
         ))}
       </div>

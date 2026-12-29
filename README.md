@@ -1,62 +1,61 @@
-# MateMatch
+﻿# MateMatch
 
-A local full-stack roommate finder built with React, JavaScript, React Router, Vite, Node.js, Express and MongoDB. This is a self-contained copy based on the code and design discussed in chat. Keep your earlier project in its own folder.
+MateMatch helps people find a room, compare living preferences and start a conversation with a prospective roommate. A React client and Express API run on one local server, with MongoDB for accounts, listings, messages and photos.
 
-## Start on Windows
+![MateMatch discovery page with fictional listings](docs/discover.jpg)
 
-1. Extract the entire archive. In VS Code, choose **File → Open Folder** and open the **MateMatch** directory that directly contains this README and package.json.
-2. Use Node.js 24 and a running MongoDB Community Server. MongoDB Compass alone is a database viewer. If MongoDB was installed as a Windows service, open Services and start **MongoDB**. For a different connection, see below.
-3. Choose **Terminal → New Terminal**. Run these commands from that single project root.
+## Run locally
 
-```powershell
+Install Node.js 24 and start MongoDB Community Server on port 27017. From the folder containing package.json, run
+
+```sh
 npm ci
 npm run dev
 ```
 
-Open [MateMatch](http://127.0.0.1:5174) in your browser. One process runs the API and Vite. Leave it running. Press Ctrl+C to stop it. Run npm ci only for initial installation or when dependencies change. PowerShell users can use npm.cmd if script execution is disabled.
+Open [MateMatch](http://127.0.0.1:5174). No environment file is required. Stop the process with Ctrl+C. Vite refreshes frontend changes automatically. Restart the process after backend edits.
 
-If a server already uses port 5174, set `$env:PORT="5175"` in that terminal before starting. Open the address the server prints. This project can run at the same time as an old Vite project on 5173.
+## Try the demo
 
-## Try the app
+1. Choose **Explore shared demo**. The sample account is shared, so use fictional information only. Demo changes persist. A fresh database starts with six sample ads.
+2. Filter by city, room type or rent. Open a photo for the full image, or select **View details** for rent, occupancy and preferences.
+3. Choose **Match percentage** on another member’s listing. Compare both profiles and review the shared answers underneath the score.
+4. Edit **About** to change living preferences. Use **Connect** to post an ad, add photos and describe current residents with their permission.
+5. To test chat, create two regular accounts in separate browser profiles. Save each recovery code privately. Post a listing with one account and use the other to open the comparison and send a message. Real accounts and demo profiles use separate feeds.
 
-- Click **Explore demo** for a shared local sample account with six illustrative ads. Demo changes persist in the database. Use fictitious information. Demo members do not automatically reply.
-- Choose **Create account** for your own account. Use a ten-digit mobile number and a password of 8 to 128 characters. Save your one-time recovery code privately. Sign in, complete your profile, and select your interests. A reset requires the saved code and replaces it with a new one.
-- Home shows a mixed list of rooms and roommate requests. Search by name or area, change the city in the header, filter type or rent, sort by common interests, bookmark an ad or open its details.
-- In **Connect**, publish either kind of listing. Include up to four photos. Use **My ads** to edit, mark unavailable, reactivate or delete. The first photo is the cover. The API converts uploaded JPEG, PNG and WebP images to WebP and removes metadata.
-- To try messaging, register two accounts in separate browser profiles or one regular and one private window. Post a listing with the first account. Open it with the second and choose Message. The first account gets an unread indicator and a notification in the bell menu. Messages refresh every 3 seconds. Listings refresh on navigation and every 15 seconds. Both windows must use the same server.
-- The Interests page ranks people by the number of interests you share. It shows the exact overlap. This is a simple count, not a prediction. The Account page shows your own contact details and lets you edit your public profile. No government ID is required or collected.
+## How matching works
 
-## Configuration
+[The scoring function](frontend/src/compatibility.js) compares sleep routine, food habits, cleaning, noise, guests, age, alcohol, smoking, languages and interests. Only categories answered and shared by both members count. Each eligible category has the same weight. Single answers match exactly. Languages and interests use the number of shared choices divided by the number of distinct choices across both profiles.
 
-No .env file is needed for a local MongoDB server. The development command prints a harmless notice if it is absent. To customize settings, copy .env.example to .env and edit the copy. Use a dedicated database, for example `mongodb://127.0.0.1:27017/matematch`. Include the database name in the URI. Keep .env private. To use only real signups, set DEMO=false. Sample records remain in the database but are hidden from discovery. Use a separate database for live data.
+For example, matching sleep routines, different food habits and one shared language out of two give an average of 50%. If no categories can be compared, the app shows an explanation. The score describes profile overlap. It does not predict whether two people will get along.
 
-## Check or build
+## Architecture and data
 
-```powershell
+- **Client** uses React, React Router, Vite and responsive CSS. Best match sorting and side-by-side comparisons use the same function.
+- **API** uses Express, cookie sessions, scrypt password hashing and single-use recovery codes. The server checks ownership before ad edits and verifies uploaded image ownership.
+- **MongoDB** stores users, ads, sessions, images and messages. Indexes support unique emails, session expiry, message lookups and photo references.
+- **Photos** are limited to 5 MB each. Sharp resizes and converts JPEG, PNG and WebP uploads to WebP.
+- **Chat** polls every three seconds. A single tick means the server accepted a message. Two ticks mean the recipient’s client acknowledged delivery. Blue ticks mean the conversation was open in a visible tab.
+
+## Tests and compiled build
+
+```sh
 npm test
 npm run build
 npm start
 ```
 
-Tests use a temporary database with a random name on local MongoDB at port 27017 and remove it afterwards. They exercise two users, sessions, recovery, profile privacy, listing ownership, uploads, bookmarks, availability and chat. Stop the dev process before running npm start on the same port. The compiled app runs locally without demo access unless DEMO=true is explicitly configured.
+The integration suite creates and removes a randomly named test database on local MongoDB. It tests account recovery, visibility, request origin checks, profile persistence, demo separation, ownership, photos, ads and message receipts. Unit tests cover scoring. Stop the dev server before running the compiled app on the same port.
 
-## Where the code lives
+## Configuration and privacy
 
-| Path | Responsibility |
-| --- | --- |
-| frontend/src/main.jsx and App.jsx | Browser router, signed-in layout, profile setup, bottom navigation, notifications |
-| frontend/src/pages | Login, registration and recovery in Login.jsx, Home, Chats, Interests, Connect and Account |
-| frontend/src/components | Listing cards, profile avatars, photo uploader, inputs and dialogs |
-| frontend/src/api.js | API requests, currency, timestamps and shared-interest comparisons |
-| frontend/src/App.css | Desktop and phone layouts, colours and typography |
-| backend/server.js | MongoDB connection and local HTTP server |
-| backend/api.js | Authentication, member profiles, advertisements, file access, bookmarks and messages |
-| backend/seed.js | Optional sample members and ads |
-| tests/api.test.js | Automated MongoDB integration tests |
+Copy .env.example to .env only if you need overrides. Set MONGODB_URI to a dedicated database URI including the database name. PORT defaults to 5174. DEMO defaults to enabled during development and disabled for the compiled server. The example configuration disables demo login. Keep credentials and database exports out of Git.
 
-## Scope
+Signed-in members can see profile details and photos in their account group. Alcohol, smoking and health notes are private unless individually shared with all signed-in members in that group. Health notes never contribute to the score. Avoid storing sensitive information in a portfolio demo.
 
-Designed for local development and college demonstrations. The server binds to loopback. Sessions use HTTP-only cookies with seven-day expiry. Passwords are salted and hashed using scrypt. Email and phone ownership are not verified. Recovery uses the offline code only. Messages and listings are stored on the server. Uploaded files can remain in the database after removal from a listing. Before public use, plan HTTPS, access controls for deployment, abuse handling, identity and contact verification, upload cleanup, backups, retention and paginated queries. Do not enter sensitive data into the sample account.
+## Deployment scope
+
+This project is configured for local demonstrations on loopback. Before a public launch, configure HTTPS and trusted proxy handling, restrict database access, test backups and restoration, define retention and upload cleanup, and add moderation and account verification. Removed uploads can remain in MongoDB. Messages and health notes are stored in readable form in the database. Feeds and message history currently load in full. Plan pagination before scaling.
 
 ## Sample assets
 

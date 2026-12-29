@@ -1,3 +1,5 @@
+import PhotoButton, { portraits } from "./PhotoButton";
+import Comparison from "./Comparison";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -5,11 +7,10 @@ import {
   MapPin,
   Sparkles,
   ArrowUpRight,
-  MessageCircle,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { api, money, useApp, types, shared } from "../api";
+import { api, money, useApp, types, residentCount } from "../api";
 import { Avatar, Modal } from "./UI";
 export default function AdCard({ ad }) {
   const { user, members, enter, notify } = useApp();
@@ -20,8 +21,8 @@ export default function AdCard({ ad }) {
     saved = user.saved.includes(ad._id),
     room = ad.type === types[0];
   if (!person) return null;
-  const common = shared(user, person);
-  const photo = ad.photos[0] || person.avatar;
+  const people = portraits(person);
+  const previews = ad.photos.length ? ad.photos : people;
   async function bookmark() {
     try {
       enter(await api("/saved/" + ad._id, "PUT", { saved: !saved }));
@@ -45,33 +46,23 @@ export default function AdCard({ ad }) {
   );
   return (
     <article className="card">
-      <button
-        className="picture"
-        aria-label={"Open " + ad.title}
-        onClick={() => set(true)}
-      >
-        {photo ? (
-          <img alt={room ? "Room" : "Member"} src={photo} />
-        ) : (
-          <>
-            <Avatar person={person} />
-            <b>{person.name}</b>
-            <small>{person.work}</small>
-          </>
-        )}
-      </button>
+      {previews.length ? (
+        <PhotoButton className="picture" photos={previews}
+          label={ad.photos.length ? ad.title : person.name} />
+      ) : (
+        <button className="picture" aria-label={"Open " + ad.title} onClick={() => set(true)}>
+          <Avatar person={person} />
+          <b>{person.name}</b>
+          <small>{person.work}</small>
+        </button>
+      )}
       <div className="summary">
         <div className="row between">
           <div className="row wrap">
             <span className={"badge " + (room ? "mint" : "peach")}>
               {ad.type}
             </span>
-            {!own && common.length > 0 && (
-              <span className="match">
-                <Sparkles />
-                {common.length} in common
-              </span>
-            )}
+
           </div>
           <button
             className="icon save"
@@ -86,6 +77,7 @@ export default function AdCard({ ad }) {
           <button onClick={() => set(true)}>{ad.title}</button>
         </h2>
         {place}
+        {room && <div><span className="badge mint">{residentCount(ad)}</span></div>}
         <div className="facts">
           {ad.room === "Either" ? "Any room" : ad.room + " room"} · {ad.details}
         </div>
@@ -96,11 +88,15 @@ export default function AdCard({ ad }) {
           </button>
         </div>
       </div>
-      {details && (
+      {details === "compare" ? (
+        <Modal key="compare" title="Match percentage" close={() => set(false)}>
+          <Comparison user={user} person={person} title={ad.title} back={() => set(true)} />
+        </Modal>
+      ) : details && (
         <Modal title={ad.type} close={() => set(false)}>
           {!!ad.photos.length && (
             <div className="gallery">
-              <img src={ad.photos[index] || ad.photos[0]} alt="Listing photo" />
+              <PhotoButton photos={ad.photos} index={ad.photos[index] ? index : 0} label={ad.title} />
               {ad.photos.length > 1 && (
                 <>
                   <button
@@ -131,40 +127,40 @@ export default function AdCard({ ad }) {
             {ad.available && " · From " + ad.available}
           </p>
           <p>{ad.details}</p>
+          <p>Roommate gender preference: {ad.genderPreference || "No preference"}</p>
           {ad.preference && <p>Preferences · {ad.preference}</p>}
-          <hr />
-          <div className="row">
-            <Avatar person={person} />
-            <div>
-              <b>{person.name}</b>{" "}
-              {person.demo && <small>Sample profile</small>}
-              <div className="muted">
-                {[person.work, person.schedule, person.habits]
-                  .filter(Boolean)
-                  .join(" · ")}
+          {room && ad.residents && (
+            <div className="household">
+              <strong>{residentCount(ad)}</strong>
+              {ad.residents.map(({ nickname, work, routine }, i) =>
+                (nickname || work || routine) ? (
+                  <div className="resident" key={i}>
+                    <b>{nickname || "Resident " + (i + 1)}</b>
+                    {work && <div>{work}</div>}
+                    {routine && <div className="muted">{routine}</div>}
+                  </div>
+                ) : null
+              )}
+            </div>
+          )}
+          {people.length > 0 && (
+            <div className="poster-photos">
+              <h3>Photos of {person.name}</h3>
+              <div className="row wrap">
+                {people.map((url, i) => (
+                  <PhotoButton key={url} photos={people} index={i} label={person.name} />
+                ))}
               </div>
             </div>
-          </div>
-          <p>{person.bio}</p>
-          {!own && common.length > 0 && (
-            <p className="match">
-              <Sparkles />
-              You both like {common.join(", ")}
-            </p>
           )}
           {own ? (
             <Link to="/connect?tab=mine" className="primary">
               Manage my ads
             </Link>
           ) : (
-            <Link
-              to={"/chats/" + person._id}
-              state={{ title: ad.title }}
-              className="primary"
-            >
-              <MessageCircle />
-              Message {person.name.split(" ")[0]}
-            </Link>
+            <button className="primary" onClick={() => set("compare")}>
+              <Sparkles /> Match percentage
+            </button>
           )}
         </Modal>
       )}

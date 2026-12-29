@@ -188,7 +188,7 @@ export default function Login({ mode, demo, enter }) {
                       disabled={busy}
                       onClick={(e) => submit(e, true)}
                     >
-                      Explore demo
+                      Explore shared demo
                     </button>
                   </>
                 )}

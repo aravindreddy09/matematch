@@ -26,11 +26,11 @@ import Home from "./pages/Home";
 import Chats from "./pages/Chats";
 import Connect from "./pages/Connect";
 import Account from "./pages/Account";
-import Interests from "./pages/Interests";
+import About from "./pages/About";
 const nav = [
   ["/", "Home", House],
   ["/chats", "Chats", MessagesSquare],
-  ["/interests", "Interests", Heart],
+  ["/about", "About", Heart],
   ["/connect", "Connect", SquarePlus],
   ["/account", "Account", UserRound],
 ];
@@ -101,11 +101,15 @@ function Workspace({ user, enter }) {
     const id = ++seq.current;
     try {
       const list = await api("/messages");
-      if (seq.current === id) setMessages(list);
+      if (seq.current !== id) return;
+      setMessages(list);
+      const ids = list.filter(m => m.to === user._id && !m.read && !m.delivered)
+        .slice(0, 500).map(m => m._id);
+      if (ids.length) await api("/receipts", "PUT", { ids, status: "delivered" });
     } catch (e) {
       notify(e.message);
     }
-  }, [notify]);
+  }, [notify, user._id]);
   useEffect(() => {
     refresh();
     setPopup("");
@@ -182,11 +186,13 @@ function Workspace({ user, enter }) {
         </div>
       </header>
       <main className="container">
+        {user.demo && <p className="badge peach">Shared demo account. Use fictional details and photos only.</p>}
         <Routes>
           <Route path="/" element={<Home key="home" />} />
           <Route path="/saved" element={<Home key="saved" saved />} />
           <Route path="/chats/:id?" element={<Chats />} />
-          <Route path="/interests" element={<Interests />} />
+          <Route path="/interests" element={<Navigate replace to="/about" />} />
+          <Route path="/about" element={<About />} />
           <Route path="/connect" element={<Connect />} />
           <Route path="/account" element={<Account />} />
           <Route

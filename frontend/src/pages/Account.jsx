@@ -18,7 +18,7 @@ export default function Account({ setup = false }) {
         avatar: avatar[0] || "",
       });
       notify("Profile saved");
-      if (setup) navigate("/interests");
+      if (setup) navigate("/about");
       else set(false);
     } catch (e) {
       notify(e.message);
@@ -85,7 +85,7 @@ export default function Account({ setup = false }) {
             <textarea name="bio" defaultValue={user.bio} maxLength={500} />
           </label>
           <button className="primary">
-            {setup ? "Continue to interests" : "Save profile"}
+            {setup ? "Continue to About" : "Save profile"}
           </button>
           {setup ? (
             <Link className="text" to="/">
@@ -142,9 +142,9 @@ export default function Account({ setup = false }) {
             </div>
           </section>
           <section className="panel">
-            <Link to="/interests" className="option">
+            <Link to="/about" className="option">
               <Heart />
-              Interests & hobbies
+              About
             </Link>
             <Link to="/saved" className="option">
               <Bookmark />

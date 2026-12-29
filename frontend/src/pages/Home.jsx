@@ -2,11 +2,12 @@ import { useState } from "react";
 import { LayoutGrid, Rows2, Search, SlidersHorizontal, ArrowDownUp, Plus, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useApp, types, shared } from "../api";
+import { compareProfiles } from "../compatibility";
 import AdCard from "../components/AdCard";
 import { Modal, Input } from "../components/UI";
 const empty = { kind: "", room: "", min: "", max: "", match: false };
 export default function Home({ saved = false }) {
-  const { user, members, city, setCity, listings } = useApp();
+  const { user, members, city, setCity, listings, feedReady, feedError, refresh } = useApp();
   const [search, setSearch] = useState(""),
     [filters, apply] = useState(empty),
     [open, set] = useState(false),
@@ -31,7 +32,15 @@ export default function Home({ saved = false }) {
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
-  if (sort === "Best match") results.sort((a, b) => match(b) - match(a));
+  if (sort === "Best match") {
+    const scores = new Map();
+    for (const { owner } of results) {
+      if (owner !== user._id && !scores.has(owner)) {
+        scores.set(owner, compareProfiles(user, members[owner]).percent ?? -1);
+      }
+    }
+    results.sort((a, b) => (scores.get(b.owner) ?? -2) - (scores.get(a.owner) ?? -2));
+  }
   if (sort === "Lowest rent") results.sort((a, b) => a.rent - b.rent);
   if (sort === "Highest rent") results.sort((a, b) => b.rent - a.rent);
   function submit(e) {
@@ -52,6 +61,13 @@ export default function Home({ saved = false }) {
     setCity("");
     setSearch("");
   }
+  if (feedError && !feedReady) return (
+    <div className="panel center" role="alert">
+      <p>Listings could not be loaded.</p>
+      <button className="outline" onClick={refresh}>Try again</button>
+    </div>
+  );
+  if (!feedReady) return <p role="status">Loading listings...</p>;
   return (
     <>
       <div className="row between hero">
@@ -138,7 +154,7 @@ export default function Home({ saved = false }) {
             Clear all
           </button>
         ) : user.demo ? (
-          <small>Demo account</small>
+          <small>Sample listings</small>
         ) : null}
       </div>
       <div className={grid ? "stack listings" : "stack"}>
